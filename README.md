@@ -5,7 +5,7 @@ build, and test what you ask for, while you stay in control through an **approva
 and a **live workflow view**.
 
 - 🧠 **Supervisor orchestration** (LangGraph) — the supervisor routes work across configurable roles
-- 🔌 **Provider-agnostic LLM access** (LiteLLM) — OpenRouter / OpenAI / Anthropic / Ollama / OpenCode Zen with fallback chains; Settings shows a live model picker sourced from your configured keys, including `opencode-cli/<id>` models via the OpenCode CLI's own service
+- 🔌 **Provider-agnostic LLM access** (LiteLLM) — OpenRouter / OpenAI / Anthropic / Ollama / OpenCode Zen with fallback chains; Settings shows a **searchable** live model picker sourced from your configured keys, including `opencode-cli/<id>` models via the OpenCode CLI's own service
 - 🎛️ **Per-member model control** — choose a model, fallback chain and fallback mode (auto/ask/fail) independently for Tech Lead, Dev, QA, Tester, Designer and the Supervisor
 - ✅ **Approvals before anything important happens** — plans, file writes, commands, tool grants, model fallbacks, scope changes
 - 📡 **Live UI** — React Flow graph, streaming message feed, approval inbox, task board, notifications

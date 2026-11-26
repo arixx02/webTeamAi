@@ -71,26 +71,50 @@ function ModelSelect({
   placeholder?: string;
   disabled?: boolean;
 }) {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const filtered: Record<string, string[]> = {};
+  for (const [provider, models] of Object.entries(grouped)) {
+    const kept = q
+      ? models.filter(
+          (m) => m.toLowerCase().includes(q) || provider.toLowerCase().includes(q),
+        )
+      : models;
+    if (kept.length) filtered[provider] = kept;
+  }
+  const visible = Object.values(filtered).flat();
   const custom = value && !Object.values(grouped).flat().includes(value);
   return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-      className={cx(inputCls, "!text-xs")}
-    >
-      <option value="">{placeholder}</option>
-      {custom && <option value={value}>{value} (custom)</option>}
-      {Object.entries(grouped).map(([provider, models]) => (
-        <optgroup key={provider} label={provider}>
-          {models.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
+    <div>
+      <input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search models…"
+        disabled={disabled}
+        className={cx(inputCls, "!py-1 !text-[11px]")}
+      />
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        className={cx(inputCls, "mt-1 !text-xs")}
+      >
+        <option value="">{placeholder}</option>
+        {value && !visible.includes(value) && (
+          <option value={value}>{value}{custom ? " (custom)" : " (current)"}</option>
+        )}
+        {Object.entries(filtered).map(([provider, models]) => (
+          <optgroup key={provider} label={provider}>
+            {models.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+        {q && visible.length === 0 && <option disabled>No matches</option>}
+      </select>
+    </div>
   );
 }
 

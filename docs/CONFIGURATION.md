@@ -79,6 +79,9 @@ panel does this per section.
   including free models when the account's free tier allows it. Auth is read from
   `~/.local/state/opencode/service.json`; no config needed.
   `GET /api/models` lists live ids from all catalogs for the Settings picker.
+  The picker has a search box that filters by model id or provider name across all
+  groups (OpenRouter / OpenCode / OpenCode CLI / Suggested); typing e.g. `sonnet` or
+  `openrouter` narrows the list before selecting.
 - Changing `.env` requires a backend restart; runtime settings apply immediately.
   `GET /api/settings` reports the effective `default_model` (DB override or the
   `DEFAULT_MODEL` env fallback).
