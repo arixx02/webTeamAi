@@ -1,11 +1,15 @@
 """Real end-to-end run against a live LLM (OpenRouter) — exercises the full
 approval loop: plan -> approve -> execute -> file write approvals -> done.
 
-Run:  .venv\\Scripts\\python tests\\test_real.py   (backend running on :8000)
+Run:  .venv\\Scripts\\python tests\\test_real.py "your goal here"
+
+With no argument it uses the built-in portfolio goal. Auto-approves every
+approval so the full plan -> write -> QA loop runs unattended.
 """
 
 from __future__ import annotations
 
+import sys
 import time
 from pathlib import Path
 
@@ -13,14 +17,17 @@ import httpx
 
 API = "http://127.0.0.1:8000"
 GOAL = (
-    "Create a single-page personal portfolio site for a photographer named Ana: "
-    "hero section with her name and tagline, a 3-column gallery grid with "
-    "placeholder images, and a contact section with an email link. "
-    "Plain HTML/CSS only, dark theme."
+    sys.argv[1] if len(sys.argv) > 1 else
+    (
+        "Create a single-page personal portfolio site for a photographer named Ana: "
+        "hero section with her name and tagline, a 3-column gallery grid with "
+        "placeholder images, and a contact section with an email link. "
+        "Plain HTML/CSS only, dark theme."
+    )
 )
 
 POLL = 2.0
-MAX_WAIT = 300.0  # seconds for LLM nodes
+MAX_WAIT = 900.0  # local Ollama is slower than cloud models
 
 
 def get(client: httpx.Client, path: str):
@@ -95,6 +102,11 @@ def main() -> None:
         assert d["run"]["status"] == "completed", d["run"]
         assert approvals_used >= 1, "no approvals were exercised"
         assert any(f.endswith((".html", ".css")) for f in files), "no html/css written"
+        # Guard against a model writing empty/stub files and still passing.
+        from pathlib import Path as _Path
+        written = [_Path(ws) / f.replace("\\", "/") for f in files]
+        assert sum(p.stat().st_size for p in written if p.suffix in (".html", ".css")) >= 200, \
+            "html/css output is suspiciously small (empty or stub)"
 
     print("\nREAL E2E TEST PASSED")
 

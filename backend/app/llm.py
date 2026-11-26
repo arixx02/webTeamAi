@@ -112,7 +112,13 @@ async def complete(
     by the graph to post a message into the feed).
     Raises FallbackNeeded in 'ask' mode, LLMError when the chain is exhausted.
     """
-    chain = chain_override if chain_override is not None else await get_model_chain(model)
+    # A per-role chain lists FALLBACKS only — the primary is always tried first.
+    # An empty override means "use the global chain" (blank = global in the UI).
+    chain = (
+        [model] + [m for m in chain_override if m != model]
+        if chain_override
+        else await get_model_chain(model)
+    )
     mode = mode_override if mode_override in FALLBACK_MODES else await get_fallback_mode()
     errors: list[tuple[str, str]] = []
 

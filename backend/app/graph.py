@@ -559,7 +559,7 @@ async def supervisor(state: TeamState) -> TeamState:
     if iteration >= settings.max_supervisor_iterations:
         await _post(run_id, "system",
                     "Reached max iterations — supervisor is wrapping up.", kind="error")
-        return {"next": "FINISH"}
+        return {"next": "FINISH", "error": "Max supervisor iterations reached"}
 
     system = prompts.SUPERVISOR_PROMPT
     user = await _user_context(state)
@@ -592,7 +592,10 @@ async def supervisor(state: TeamState) -> TeamState:
         if nxt not in AGENTS and nxt.upper() != "FINISH":
             await _post(run_id, "system",
                         "Supervisor output malformed twice — finishing run.", kind="error")
-            return {"next": "FINISH", "iteration": iteration + 1}
+            return {
+                "next": "FINISH", "iteration": iteration + 1,
+                "error": "Supervisor output malformed twice",
+            }
 
     if nxt.upper() == "FINISH":
         # QA gate: a run may not finish while its own output is unreviewed or
