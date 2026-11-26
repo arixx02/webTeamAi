@@ -3,6 +3,10 @@
 Code now exists. Exact working commands (verified — prefer these over guesses):
 
 ```powershell
+# Easiest: double-click run-local.bat (root) — sets up venv/node_modules on
+# first run, opens backend :8000 + frontend :3000 in two windows, opens browser.
+
+# Manual equivalent:
 # Backend (FastAPI on :8000)
 cd backend
 python -m venv .venv                    # one-time

@@ -16,6 +16,10 @@ and a **live workflow view**.
 
 Two processes: the FastAPI backend (port 8000) and the Next.js frontend (port 3000).
 
+**Windows, one click:** double-click `run-local.bat` in the project root. It creates
+the venv/installs dependencies on first run, opens both servers in separate windows
+and launches the browser at `http://localhost:3000`. Close those two windows to stop.
+
 ### 1. Backend
 
 ```powershell
