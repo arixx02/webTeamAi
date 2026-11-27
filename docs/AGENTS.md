@@ -45,6 +45,9 @@ supervisor ── picks next role ──▶ role_propose ──▶ role_gate (in
   QA issues (`changes_requested` → dev). The team cannot skip review by declaring itself
   done. Review/fix rounds are capped at `MAX_QA_ROUNDS = 3`; hitting the cap finishes with
   a warning notification carrying the unresolved issues instead of looping forever.
+  A **loop breaker** also intercepts a supervisor that tries to re-task an agent
+  which already reported completion without any new tool action — it routes to QA
+  to verify instead of burning iterations.
 
 ## Message bus
 

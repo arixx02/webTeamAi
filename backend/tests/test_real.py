@@ -27,7 +27,7 @@ GOAL = (
 )
 
 POLL = 2.0
-MAX_WAIT = 900.0  # local Ollama is slower than cloud models
+MAX_WAIT = 2400.0  # local Ollama on CPU is slow: big file writes take minutes
 
 
 def get(client: httpx.Client, path: str):
@@ -102,11 +102,26 @@ def main() -> None:
         assert d["run"]["status"] == "completed", d["run"]
         assert approvals_used >= 1, "no approvals were exercised"
         assert any(f.endswith((".html", ".css")) for f in files), "no html/css written"
-        # Guard against a model writing empty/stub files and still passing.
-        from pathlib import Path as _Path
-        written = [_Path(ws) / f.replace("\\", "/") for f in files]
-        assert sum(p.stat().st_size for p in written if p.suffix in (".html", ".css")) >= 200, \
-            "html/css output is suspiciously small (empty or stub)"
+        # Guard against a model writing empty/stub files and still passing. A
+        # 208-byte HTML skeleton + 30-byte CSS used to slip through the old guard.
+        written = [ws / f.replace("\\", "/") for f in files]
+        html = [p for p in written if p.suffix == ".html" and p.exists()]
+        css = [p for p in written if p.suffix == ".css" and p.exists()]
+        assert html and css, "missing an html or css file"
+        html_file = max(html, key=lambda p: p.stat().st_size)
+        css_file = max(css, key=lambda p: p.stat().st_size)
+        assert html_file.stat().st_size >= 600, "html is a stub (empty sections)"
+        assert css_file.stat().st_size >= 300, "css is a stub (no real styles)"
+        html_text = html_file.read_text(encoding="utf-8", errors="ignore").lower()
+        css_text = css_file.read_text(encoding="utf-8", errors="ignore").lower()
+        assert "hero" in html_text and "gallery" in html_text and "about" in html_text, \
+            "html missing required sections/content"
+        if "animation" in GOAL.lower():
+            assert "@keyframes" in css_text, "css missing the requested keyframe animations"
+        notes = get(client, "/api/notifications")
+        run_notes = [n for n in notes if (n.get("meta") or {}).get("run_id") == run_id]
+        assert not any("QA gate: stopped after" in n.get("body", "") for n in run_notes), \
+            "QA issues unresolved at finish (warning notification present)"
 
     print("\nREAL E2E TEST PASSED")
 

@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     opencode_server_password: str | None = None
 
     # Agent behaviour
-    max_supervisor_iterations: int = 12
+    max_supervisor_iterations: int = 20
     feed_message_window: int = 40  # how many recent messages agents see
 
     # Command execution

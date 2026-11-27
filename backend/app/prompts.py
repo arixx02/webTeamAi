@@ -45,7 +45,10 @@ SUPERVISOR_PROMPT = (
     "Rules: never pick the same agent twice in a row unless they have new input; after any "
     "file is written, qa must review it — finishing is blocked until QA passes; when qa "
     "reports issues, send dev to fix them before anything else; prefer finishing over "
-    "dragging once the work is verified. "
+    "dragging once the work is verified. Never re-task an agent that just reported "
+    "completion ('done', 'completed', 'ready') unless a NEW concrete defect has been "
+    "discovered — send qa to verify, then FINISH. Repeating the same instruction with "
+    "no new input burns iterations and ends the run in error. "
     'Respond ONLY with JSON: {"next": "<agent>|FINISH", "reason": "<one short sentence>"}'
 )
 
@@ -77,6 +80,10 @@ Rules:
 - Only propose actions that directly advance the current task. Do not propose the same failed action twice.
 - If you have nothing to act on, return an empty actions array and just communicate.
 - Never invent file contents you have not decided on — write_file content must be complete and final.
+- Never write skeleton/stub files: no empty placeholder elements (`<div id="hero"></div>`),
+  no one-line CSS, no TODOs. A page must contain real visible text and styling for
+  every requested section. If you cannot produce the full content, say so in your
+  message instead of writing a stub — a stub is worse than no file.
 """
 
 

@@ -39,19 +39,36 @@ mocked LLM in two scenarios:
 
 ### Free-model setup (probed live)
 
-`tests/probe_models.py` checks which free models answer **right now** (OpenRouter's
-free limits rotate daily/hourly). `tests/configure_free.py` then applies the best
-probe-verified setup: `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` as the
-primary for every role, with `nemotron-3.5-super-vl:free`,
-`ernie-5.5-flash-preview:free`, `ollama/qwen2.5-coder:7b` and `1.5b` behind it
-(`auto` mode, so a quota hit falls through to the next model). Ollama is the
-unlimited local floor: 7b is solid but CPU-slow (minutes per call), 1.5b is quick
-but often emits malformed JSON. Quality guardrails: `test_real.py` rejects
-stub-sized output, and the supervisor marks malformed output as a run error
-instead of a false "completed".
+Free limits rotate (OpenRouter daily, OpenCode periodically), so the setup is
+**probe-first**: `tests/configure_free.py` sends a tiny live call to each candidate
+(strongest first: Nemotron Ultra → super-vl → lightning → ernie, then local Ollama
+7b → 1.5b) and applies the best chain that answers *right now* — primary for every
+role, the rest as the chain (`auto` mode, so a quota hit falls through).
+`tests/probe_models.py` prints the raw per-model results (OpenRouter + Ollama raw,
+OpenCode aliases through the app gateway) when you want the full picture.
+
+Ollama is the unlimited local floor: `qwen2.5-coder:7b` is solid but CPU-slow
+(minutes per big write; cold model load can exceed 60s — probes use a 180s
+timeout), `1.5b` is quick but often emits malformed JSON. Quality guardrails:
+`test_real.py` rejects stub-sized output (HTML <600B, CSS <300B, missing sections,
+no `@keyframes` for animation goals, or unresolved QA warnings), and the supervisor tolerates small-model
+quirks — balanced-brace JSON extraction, field rescue from malformed JSON/prose,
+`next`-value aliases ("Tech Lead" → `tech_lead`, "done" → `FINISH`), a deterministic
+(`temperature=0`) retry that lists the valid destinations — before marking
+malformed output as a run error with a notification (including the raw replies)
+instead of a false "completed". A **loop breaker** overrides a supervisor that
+re-tasks an agent that already reported completion (no new tool actions), or that
+routes to the same role 3+ times in a row ("QA needs to review" with no verdict):
+it sends QA to verify or finishes; `max_supervisor_iterations` is 20 to give slow
+local models enough turns.
 
 `tests/test_real.py "your goal"` runs a full unattended real run (auto-approves),
-with goal as an argument (default: the portfolio goal).
+with goal as an argument (default: the portfolio goal); `MAX_WAIT` is 2400s for
+CPU inference. If the test client dies mid-run (heavy system load), the run keeps
+going on the backend — reattach with
+`tests/_resume_run.py <run_id> <workspace_path>` (auto-approves and asserts).
+`tests/_cleanup_orphan_workspaces.py` removes unreferenced `workspaces/<hash>`
+folders (never touches readable `<name>-<id>` folders or linked workspaces).
 
 ### Test (WebSocket bus — needs the backend running on :8000)
 
@@ -94,7 +111,9 @@ backend/tests/       test_flow.py (mocked-LLM e2e), test_ws.py (WS bus),
                      test_models.py (model routing + per-member fallback overrides),
                      test_projects.py (project delete/open-folder), test_real.py (live LLM),
                      probe_models.py + configure_free.py (free model setup),
-                     _migrate_ws_names.py (one-time readable-folder rename)
+                     _migrate_ws_names.py (one-time readable-folder rename),
+                      _cleanup_orphan_workspaces.py (remove unreferenced hash folders),
+                      _resume_run.py (reattach to a live run if the test client dies)
 frontend/app/        page.tsx (dashboard), project/[id]/page.tsx (workspace), layout, globals
 frontend/components/ TopBar, WorkflowGraph, Feed, ApprovalCard, RunSidebar, TaskBoard, SettingsPanel, ui
 frontend/lib/        api, bus (WS), types, diff, agents

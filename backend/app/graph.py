@@ -62,16 +62,94 @@ class TeamState(TypedDict, total=False):
 # ---------------------------------------------------------------- helpers
 
 def _strip_json(text: str) -> dict | None:
-    """Pull the first JSON object out of a model response (handles fences)."""
+    """Pull the first JSON object out of a model response (handles fences).
+
+    Uses a balanced-brace scan so prose or extra fragments around the object
+    (common with small local models) cannot break the parse.
+    """
     t = text.strip()
     t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t, flags=re.MULTILINE)
-    start, end = t.find("{"), t.rfind("}")
-    if start == -1 or end <= start:
-        return None
-    try:
-        return json.loads(t[start : end + 1])
-    except json.JSONDecodeError:
-        return None
+    start = t.find("{")
+    while start != -1:
+        depth, in_str, esc = 0, False, False
+        for i in range(start, len(t)):
+            ch = t[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+                continue
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        obj = json.loads(t[start : i + 1])
+                        if isinstance(obj, dict):
+                            return obj
+                    except json.JSONDecodeError:
+                        break  # unbalanced junk — try the next '{'
+        start = t.find("{", start + 1)
+    return None
+
+
+# Common wording small models give to the supervisor's routing field.
+_NEXT_ALIASES = {
+    "tech lead": "tech_lead", "techlead": "tech_lead", "lead": "tech_lead",
+    "developer": "dev", "programmer": "dev", "engineer": "dev",
+    "quality assurance": "qa", "reviewer": "qa",
+    "test": "tester", "tests": "tester", "testing": "tester",
+    "ui designer": "designer", "ux": "designer", "design": "designer",
+    "done": "FINISH", "end": "FINISH", "stop": "FINISH",
+    "complete": "FINISH", "completed": "FINISH", "finished": "FINISH",
+}
+
+
+def _extract_field(text: str, field: str) -> str | None:
+    """Last-resort field extraction when a small model emits broken JSON."""
+    m = re.search(rf"['\"]{field}['\"]\s*:\s*['\"]([^'\"]+)", text or "")
+    return m.group(1).strip() if m else None
+
+
+def _normalize_next(raw: object) -> str:
+    """Map a supervisor `next` value onto AGENTS/FINISH, or "" if unusable."""
+    v = str(raw or "").strip()
+    if not v:
+        return ""
+    if v.upper() == "FINISH":
+        return "FINISH"
+    key = re.sub(r"[\s\-]+", "_", v.lower())
+    key = re.sub(r"_(propose|gate|node)$", "", key)
+    if key in AGENTS:
+        return key
+    return _NEXT_ALIASES.get(v.lower(), "")
+
+
+def _supervisor_next(content: str) -> tuple[str, str]:
+    """Parse `next`/`reason`, salvaging fields from malformed model output."""
+    parsed = _strip_json(content)
+    nxt = _normalize_next((parsed or {}).get("next"))
+    reason = str((parsed or {}).get("reason", "")).strip()
+    if not nxt:
+        nxt = _normalize_next(_extract_field(content, "next"))
+    if not nxt:
+        # fully prose: "next should be dev" — pick the first target name after
+        # the word "next" (or anywhere, if the model omitted the field name)
+        tail = re.split(r"\bnext\b", content or "", maxsplit=1, flags=re.I)
+        scope = tail[-1] if len(tail) > 1 else content
+        m = re.search(r"\b(tech[ _-]?lead|designer|developer|tester|qa|dev|finish|done)\b",
+                      scope, flags=re.I)
+        if m:
+            nxt = _normalize_next(m.group(1))
+    if not reason:
+        reason = _extract_field(content, "reason") or ""
+    return nxt, reason
 
 
 async def _transcript(run_id: str) -> str:
@@ -201,12 +279,15 @@ async def _post(run_id: str, agent: str, content: str,
 
 async def _llm_with_fallback(
     state: TeamState, *, model: str, system: str, user: str, return_to: str,
-    role: str,
+    role: str, temperature: float | None = None,
 ) -> tuple[str | None, dict]:
     """Returns (content, extra_state). content is None when we entered the
     fallback-ask path (extra_state.fallback_pending) or hit a hard error."""
     run_id = state["run_id"]
     chain, mode = await _agent_fallback(role)
+    extra_kwargs: dict = {}
+    if temperature is not None:
+        extra_kwargs["temperature"] = temperature
 
     # A decided fallback from a previous pass — use it directly.
     if state.get("fallback_choice"):
@@ -218,7 +299,7 @@ async def _llm_with_fallback(
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
-                chain_override=chain, mode_override=mode,
+                chain_override=chain, mode_override=mode, **extra_kwargs,
             )
             return content, {"fallback_choice": None, "fallback_pending": None}
         except LLMError as e:
@@ -232,7 +313,7 @@ async def _llm_with_fallback(
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
-            chain_override=chain, mode_override=mode,
+            chain_override=chain, mode_override=mode, **extra_kwargs,
         )
         return content, {"fallback_choice": None, "fallback_pending": None}
     except FallbackNeeded as fn:
@@ -571,27 +652,33 @@ async def supervisor(state: TeamState) -> TeamState:
     if content is None:
         return {**extra, "next": "FINISH"}
 
-    parsed = _strip_json(content)
-    nxt = str((parsed or {}).get("next", "")).strip()
-    reason = str((parsed or {}).get("reason", "")).strip()
-    if nxt not in AGENTS and nxt.upper() != "FINISH":
-        # one retry with a nudge
+    nxt, reason = _supervisor_next(content)
+    if not nxt:
+        # one retry with a nudge — deterministic (temperature 0) and explicit
+        # about the allowed destinations (small models guess the vocabulary)
+        targets = ", ".join([*AGENTS, "FINISH"])
         content2, extra2 = await _llm_with_fallback(
             {**state, "fallback_choice": None},
             model=sup_model,
             system=system,
-            user=user + f'\nYour last reply was invalid: {content[:200]!r}. Reply with valid JSON only.',
+            user=user + (
+                "\nYour last reply was invalid: "
+                f"{content[:300]!r}\n"
+                "Reply with JSON only, exactly this shape: "
+                '{"next": "<one of: ' + targets + '>", "reason": "..."}'
+            ),
             return_to="supervisor",
             role="supervisor",
+            temperature=0.0,
         )
         if content2 is None:
             return {**extra2, "next": "FINISH"}
-        parsed2 = _strip_json(content2)
-        nxt = str((parsed2 or {}).get("next", "")).strip()
-        reason = str((parsed2 or {}).get("reason", "")).strip()
-        if nxt not in AGENTS and nxt.upper() != "FINISH":
+        nxt, reason = _supervisor_next(content2)
+        if not nxt:
             await _post(run_id, "system",
-                        "Supervisor output malformed twice — finishing run.", kind="error")
+                        "Supervisor output malformed twice — finishing run. "
+                        f"Raw replies: {content[:160]!r} / {content2[:160]!r}",
+                        kind="error")
             return {
                 "next": "FINISH", "iteration": iteration + 1,
                 "error": "Supervisor output malformed twice",
@@ -633,6 +720,48 @@ async def supervisor(state: TeamState) -> TeamState:
         await _post(run_id, "supervisor",
                     f"✅ Done — {reason or 'goal addressed'}", kind="message")
         return {"next": "FINISH", "iteration": iteration + 1}
+
+    if nxt in AGENTS:
+        # Loop breaker: a weak local model can re-task the same role forever
+        # ("refine the CSS...") after it already reported completion. If the
+        # target's last message says done and no tool action followed, verify
+        # with QA instead of spending more iterations on the same instruction.
+        msgs = await db.list_messages(run_id)
+        idx = next((i for i in range(len(msgs) - 1, -1, -1)
+                    if msgs[i]["agent"] == nxt and msgs[i]["kind"] == "message"), None)
+        if idx is not None:
+            after = msgs[idx + 1:]
+            said_done = bool(re.search(
+                r"\b(completed?|done|finished?|ready|all set|no further)\b",
+                msgs[idx]["content"], re.I))
+            did_work = any(
+                m["kind"] == "action" or
+                (m["kind"] == "tool_result" and "write_file OK" in m["content"])
+                for m in after
+            )
+            if said_done and not did_work and len(after) <= 2:
+                await _post(run_id, "system",
+                            f"Loop breaker: {nxt} already reported completion with no "
+                            "new actions — routing to QA instead of repeating the task.")
+                nxt, reason = "qa", "verify the completed work before finishing"
+
+        # Repeated routing to the same role (e.g. "QA needs to review" x5 with
+        # no verdict, or "refine the CSS" x5) is a loop, not progress.
+        recent = [m["content"] for m in reversed(msgs)
+                  if m["agent"] == "supervisor" and m["kind"] == "message"
+                  and m["content"].startswith("→ ")]
+        streak = 0
+        for c in recent:
+            if c.startswith(f"→ {nxt}:"):
+                streak += 1
+            else:
+                break
+        if streak >= 2:
+            override = "FINISH" if nxt == "qa" else "qa"
+            await _post(run_id, "system",
+                        f"Loop breaker: supervisor routed to {nxt} {streak + 1} times "
+                        f"in a row — routing to {override} to break the loop.")
+            nxt, reason = override, "repeated routing stopped; verifying current work"
 
     await _post(run_id, "supervisor", f"→ {nxt}: {reason}")
     return {"next": nxt, "iteration": iteration + 1, "fallback_choice": None}
