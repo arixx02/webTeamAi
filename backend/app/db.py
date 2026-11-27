@@ -145,6 +145,18 @@ class Database:
     async def set_project_workspace(self, pid: str, path: str) -> None:
         await self._run("UPDATE projects SET workspace_path = ? WHERE id = ?", (path, pid))
 
+    async def delete_project(self, pid: str) -> None:
+        """Cascade-delete a project: messages/approvals/tasks -> runs -> project."""
+        run_ids = [r["id"] for r in await self._all("SELECT id FROM runs WHERE project_id = ?", (pid,))]
+        for rid in run_ids:
+            await self._run("DELETE FROM messages WHERE run_id = ?", (rid,))
+            await self._run("DELETE FROM approvals WHERE run_id = ?", (rid,))
+            await self._run("DELETE FROM tasks WHERE run_id = ?", (rid,))
+        await self._run("DELETE FROM runs WHERE project_id = ?", (pid,))
+        await self._run("DELETE FROM projects WHERE id = ?", (pid,))
+        for key in (f"backend:{pid}", f"warned:{pid}", f"grants:{pid}"):
+            await self._run("DELETE FROM settings WHERE key = ?", (key,))
+
     async def get_project(self, pid: str) -> dict | None:
         return await self._one("SELECT * FROM projects WHERE id = ?", (pid,))
 

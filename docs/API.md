@@ -12,9 +12,16 @@ All bodies are JSON. Errors: `{"detail": "…"}` with 4xx/5xx.
 | GET | `/api/projects` | — | projects + `run_count`, `latest_status` |
 | POST | `/api/projects` | `{name, workspace_mode: "managed"\|"linked", workspace_path?, backend}` | `201` project |
 | GET | `/api/projects/{pid}` | — | project + `runs[]` + `backend` |
+| DELETE | `/api/projects/{pid}?delete_workspace=bool` | — | `{deleted, workspace_removed}`; `409` while a run is active |
+| POST | `/api/projects/{pid}/open-folder` | — | `{opened}` — reveals the workspace in the OS file manager |
 
 - `linked` requires an existing `workspace_path` (400 otherwise); managed workspaces are
-  created under `workspaces/{pid}/`.
+  created under `workspaces/{slug}-{pid}/` (readable name derived from the project name,
+  e.g. `ana-portfolio-f735ccf2f58a`). Legacy id-only folders are renamed by
+  `backend/tests/_migrate_ws_names.py`.
+- Deleting a project cascades runs/messages/approvals/tasks and its settings keys.
+  Workspace files are **kept** unless `delete_workspace=true` — and even then only a
+  direct child of `workspaces/` is ever removed (linked folders are never touched).
 - `backend` choice is stored as `backend:{pid}` (see CONFIGURATION).
 
 ### Runs

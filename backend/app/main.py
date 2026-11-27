@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import re
+import shutil
+import subprocess
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -77,13 +81,22 @@ def _ws_url() -> str:
     return f"ws://{settings.host}:{settings.port}/ws"
 
 
+def _slug(name: str) -> str:
+    """Readable folder prefix: 'Ana Portfolio' -> 'ana-portfolio'."""
+    s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return s[:40] or "project"
+
+
 async def _resolve_workspace(project: dict) -> str:
     if project["workspace_mode"] == "linked":
         path = Path(project["workspace_path"])
         if not path.exists():
             raise HTTPException(400, f"workspace path does not exist: {path}")
         return str(path.resolve())
-    root = Path(settings.workspace_root) / project["id"]
+    # Prefer the stored path (readable "<name>-<id>" folders); legacy rows
+    # created before that still fall back to the raw id folder.
+    stored = project.get("workspace_path") or ""
+    root = Path(stored) if stored else Path(settings.workspace_root) / project["id"]
     root.mkdir(parents=True, exist_ok=True)
     return str(root)
 
@@ -113,7 +126,9 @@ async def create_project(body: ProjectIn):
         ws = ""  # filled in below once the project id exists
     project = await db.create_project(body.name, ws, body.workspace_mode)
     if body.workspace_mode == "managed":
-        ws = str(Path(settings.workspace_root) / project["id"])
+        # Readable folder name so workspaces/ isn't a wall of hashes:
+        # "Ana Portfolio" -> workspaces/ana-portfolio-<id>
+        ws = str(Path(settings.workspace_root) / f"{_slug(body.name)}-{project['id']}")
         Path(ws).mkdir(parents=True, exist_ok=True)
         await db.set_project_workspace(project["id"], ws)
         project["workspace_path"] = ws
@@ -131,6 +146,54 @@ async def get_project(pid: str):
     project["backend"] = await db.get_setting(f"backend:{pid}", "local")
     project["runs"] = await db.list_runs(pid)
     return project
+
+
+@app.delete("/api/projects/{pid}")
+async def delete_project(pid: str, delete_workspace: bool = False):
+    project = await db.get_project(pid)
+    if not project:
+        raise HTTPException(404, "project not found")
+    # block while a run is live (cancel it first from the UI)
+    for r in await db.list_runs(pid):
+        if r["status"] in ("running", "awaiting_approval"):
+            raise HTTPException(409, "project has an active run — cancel it first")
+    removed_files = False
+    if delete_workspace and project["workspace_mode"] == "managed":
+        path = Path(project["workspace_path"]) if project.get("workspace_path") else Path("") / pid
+        # safety: only ever delete inside the managed workspace root
+        root = Path(settings.workspace_root).resolve()
+        try:
+            resolved = path.resolve()
+        except OSError:
+            resolved = path
+        if resolved.parent == root:  # direct child of workspaces/ only
+            if resolved.exists():
+                shutil.rmtree(resolved, ignore_errors=True)
+                removed_files = True
+    await db.delete_project(pid)
+    await db.add_notification(
+        "info", "Project deleted",
+        f"“{project['name']}” was removed"
+        + (" including its workspace files." if removed_files else ". Workspace files were kept."),
+        meta={"project_id": pid},
+    )
+    return {"deleted": pid, "workspace_removed": removed_files}
+
+
+@app.post("/api/projects/{pid}/open-folder")
+async def open_folder(pid: str):
+    project = await db.get_project(pid)
+    if not project:
+        raise HTTPException(404, "project not found")
+    path = await _resolve_workspace(project)
+    try:
+        if os.name == "nt":
+            os.startfile(path)  # type: ignore[attr-defined]
+        elif os.name == "posix":
+            subprocess.Popen(["xdg-open", path])
+    except OSError as e:
+        raise HTTPException(400, f"could not open folder: {e}")
+    return {"opened": path}
 
 
 # ---------------------------------------------------------------- runs

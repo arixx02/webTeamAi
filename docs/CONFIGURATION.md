@@ -58,6 +58,12 @@ one of the keys above.
 Update any of them with `PUT /api/settings {"key": …, "value": …}` — the UI's Settings
 panel does this per section.
 
+**Recommended free setup**: run `backend/tests/probe_models.py` to see which free
+models answer right now, then `backend/tests/configure_free.py` to apply the
+probe-verified chain (currently Nemotron Ultra 550B `:free` → super-vl → ernie →
+local Ollama `7b` → `1.5b`, `auto` mode). Re-run the probe when OpenRouter's daily
+free quota or OpenCode's free tier resets — limits rotate.
+
 ## Frontend env
 
 | Key | Default | Purpose |

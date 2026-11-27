@@ -1,8 +1,8 @@
 """Configure the best *actually working* free model setup.
 
-Ollama runs locally, is free/unlimited and is the only source that answered
-reliably in testing (OpenRouter free and OpenCode Zen were rate-limited).
-7b is used once for planning; the fast 1.5b handles routine work.
+Probed live (see docs/DEVELOPMENT.md): OpenRouter's free tier is back, so the
+strong 550B Nemotron leads, with other free models and local Ollama behind it.
+Ollama stays as the last-resort fallback: always available, unlimited, slower.
 
 Run: .venv\\Scripts\\python tests\\configure_free.py   (backend must be running)
 """
@@ -11,24 +11,26 @@ from __future__ import annotations
 import httpx
 
 API = "http://127.0.0.1:8000"
-SMART = "ollama/qwen2.5-coder:7b"     # better reasoning, slower (planning)
-FAST = "ollama/qwen2.5-coder:1.5b"    # quick, good enough for files/reviews
-OTHERS = ["openrouter/google/gemma-4-31b-it:free", "opencode-cli/big-pickle"]
+
+# Best free cloud model that answered (550B)
+ULTRA = "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+# Free alternates (probe-verified), then local Ollama as the reliable floor
+FALLBACKS = [
+    "openrouter/nvidia/nemotron-3.5-super-vl:free",
+    "openrouter/baidu/ernie-5.5-flash-preview:free",
+    "ollama/qwen2.5-coder:7b",
+    "ollama/qwen2.5-coder:1.5b",
+]
+ROLES = ("tech_lead", "dev", "qa", "tester", "designer")
 
 SETTINGS = {
-    "default_model": FAST,
-    "supervisor_model": FAST,
+    "default_model": ULTRA,
+    "supervisor_model": ULTRA,
     "fallback_mode": "auto",
-    "fallback_chain": [SMART, *OTHERS],
-    "agent_models": {r: FAST for r in ("tech_lead", "dev", "qa", "tester", "designer")},
-    "agent_fallback_chains": {
-        "supervisor": [SMART],
-        "tech_lead": [SMART],
-        "dev": [SMART],
-        "qa": [SMART],
-        "tester": [SMART],
-        "designer": [SMART],
-    },
+    "fallback_chain": FALLBACKS,
+    "agent_models": {r: ULTRA for r in ROLES},
+    "agent_fallback_chains": {},   # blank = use the global chain
+    "agent_fallback_modes": {},
 }
 
 with httpx.Client(timeout=30) as c:
@@ -37,5 +39,5 @@ with httpx.Client(timeout=30) as c:
         r.raise_for_status()
         print(f"set {key}: OK")
     s = c.get(f"{API}/api/settings").json()
-    print("models per role:", s.get("agent_models"))
-    print("global chain:", s.get("fallback_chain"))
+    print("default:", s.get("default_model"))
+    print("chain:  ", s.get("fallback_chain"))

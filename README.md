@@ -10,7 +10,9 @@ and a **live workflow view**.
 - ✅ **Approvals before anything important happens** — plans, file writes, commands, tool grants, model fallbacks, scope changes
 - 📡 **Live UI** — React Flow graph, streaming message feed, approval inbox, task board, notifications
 - 💾 **Resumable runs** — SQLite checkpointer; approvals decided while away are picked up on resume
-- 🗂️ **Per-project workspaces** — managed folders (default) or link a folder you already have
+- 🗂️ **Per-project workspaces** — managed folders (default) or link a folder you already have.
+  Managed folders get readable names (`my-app-<id>`, not a bare hash); the dashboard can
+  reveal them in Explorer and delete a project (optionally with its files)
 
 ## Quick start
 

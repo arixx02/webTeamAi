@@ -37,16 +37,18 @@ mocked LLM in two scenarios:
 2. QA always reports the same issue → forced fix/review rounds are bounded by
    `MAX_QA_ROUNDS` → the run finishes with a warning notification instead of looping.
 
-### Free-model setup (local Ollama)
+### Free-model setup (probed live)
 
-`tests/configure_free.py` applies the best **actually available** free setup from a
-live probe: `ollama/qwen2.5-coder:1.5b` as primary for all roles, `7b` as fallback,
-then OpenRouter/OpenCode free models (which were rate-limited during testing).
-Ollama is free and unlimited but CPU-only here: the 1.5b model is fast enough for
-short JSON, the 7b model can take minutes per call. Quality caveat: small local
-models often produce malformed JSON, extra actions and stubs — `test_real.py`
-now checks output size and the supervisor marks malformed output as a run error
-instead of a false "completed". For reliable builds, use a paid provider key.
+`tests/probe_models.py` checks which free models answer **right now** (OpenRouter's
+free limits rotate daily/hourly). `tests/configure_free.py` then applies the best
+probe-verified setup: `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` as the
+primary for every role, with `nemotron-3.5-super-vl:free`,
+`ernie-5.5-flash-preview:free`, `ollama/qwen2.5-coder:7b` and `1.5b` behind it
+(`auto` mode, so a quota hit falls through to the next model). Ollama is the
+unlimited local floor: 7b is solid but CPU-slow (minutes per call), 1.5b is quick
+but often emits malformed JSON. Quality guardrails: `test_real.py` rejects
+stub-sized output, and the supervisor marks malformed output as a run error
+instead of a false "completed".
 
 `tests/test_real.py "your goal"` runs a full unattended real run (auto-approves),
 with goal as an argument (default: the portfolio goal).
@@ -90,7 +92,9 @@ backend/app/         config, db, events, llm, graph, execution, opencode_local, 
 backend/tests/       test_flow.py (mocked-LLM e2e), test_ws.py (WS bus),
                      test_execution.py (OpenCode key forwarding),
                      test_models.py (model routing + per-member fallback overrides),
-                     test_real.py (live LLM), configure_free.py (free model setup)
+                     test_projects.py (project delete/open-folder), test_real.py (live LLM),
+                     probe_models.py + configure_free.py (free model setup),
+                     _migrate_ws_names.py (one-time readable-folder rename)
 frontend/app/        page.tsx (dashboard), project/[id]/page.tsx (workspace), layout, globals
 frontend/components/ TopBar, WorkflowGraph, Feed, ApprovalCard, RunSidebar, TaskBoard, SettingsPanel, ui
 frontend/lib/        api, bus (WS), types, diff, agents
