@@ -29,11 +29,19 @@ litellm.suppress_debug_info = True
 
 OPENROUTER = [
     "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
-    "openrouter/nvidia/nemotron-3.5-super-vl:free",
-    "openrouter/nvidia/nemotron-3.5-lightning:free",
     "openrouter/baidu/ernie-5.5-flash-preview:free",
+    "openrouter/particle-ai/particle-1:free",
     "openrouter/google/gemma-4-31b-it:free",
+    "openrouter/google/gemma-4-26b-a4b-it:free",
+    "openrouter/nvidia/nemotron-3.5-super-vl:free",
+    "openrouter/cohere/north-mini-code:free",
     "openrouter/recursive/flint-v1.0:free",
+    "openrouter/qwen/qwen3-coder:free",
+    "openrouter/xingchen-agi/xing4.0-29b-a4b:free",
+    "openrouter/dots-studio/dots-3-note-preview:free",
+    "openrouter/nvidia/nemotron-3.5-lightning:free",
+    "openrouter/liquid/lfm-3-1.7b:free",
+    "openrouter/free",  # auto-router across every free model
 ]
 LOCAL = ["ollama/qwen2.5-coder:7b", "ollama/qwen2.5-coder:1.5b"]
 GATEWAY = ["opencode/big-pickle", "opencode-cli/big-pickle"]

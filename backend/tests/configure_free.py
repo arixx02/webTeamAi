@@ -33,9 +33,19 @@ API = "http://127.0.0.1:8000"
 # Strongest first — each is probed live before being applied.
 CLOUD = [
     "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
-    "openrouter/nvidia/nemotron-3.5-super-vl:free",
-    "openrouter/nvidia/nemotron-3.5-lightning:free",
     "openrouter/baidu/ernie-5.5-flash-preview:free",
+    "openrouter/particle-ai/particle-1:free",
+    "openrouter/google/gemma-4-31b-it:free",
+    "openrouter/google/gemma-4-26b-a4b-it:free",
+    "openrouter/nvidia/nemotron-3.5-super-vl:free",
+    "openrouter/cohere/north-mini-code:free",
+    "openrouter/recursive/flint-v1.0:free",
+    "openrouter/qwen/qwen3-coder:free",
+    "openrouter/xingchen-agi/xing4.0-29b-a4b:free",
+    "openrouter/dots-studio/dots-3-note-preview:free",
+    "openrouter/nvidia/nemotron-3.5-lightning:free",
+    "openrouter/liquid/lfm-3-1.7b:free",
+    "openrouter/free",  # auto-router across every free model
 ]
 # Always-on local floor (unlimited, slower)
 LOCAL = [
@@ -49,7 +59,7 @@ PROMPT = [{"role": "user", "content": "Reply with exactly: PONG"}]
 async def works(model: str) -> bool:
     try:
         r = await litellm.acompletion(
-            model=model, messages=PROMPT, max_tokens=10, temperature=0, timeout=180,
+            model=model, messages=PROMPT, max_tokens=256, temperature=0, timeout=180,
         )
         return bool((r.choices[0].message.content or "").strip())
     except Exception as e:

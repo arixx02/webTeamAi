@@ -41,9 +41,12 @@ mocked LLM in two scenarios:
 
 Free limits rotate (OpenRouter daily, OpenCode periodically), so the setup is
 **probe-first**: `tests/configure_free.py` sends a tiny live call to each candidate
-(strongest first: Nemotron Ultra → super-vl → lightning → ernie, then local Ollama
-7b → 1.5b) and applies the best chain that answers *right now* — primary for every
-role, the rest as the chain (`auto` mode, so a quota hit falls through).
+(strongest first: Nemotron 3 Ultra → ernie-5.5 → particle-1 → gemma-4 → super-vl →
+north-mini-code → flint → qwen3-coder → xing4.0 → dots-3 → lightning → lfm-3 →
+`openrouter/free` router, then local Ollama 7b → 1.5b) and applies the best chain
+that answers *right now* — primary for every role, the rest as the chain
+(`auto` mode, so a quota hit falls through). Probes use `max_tokens=256`: reasoning
+models burn tiny budgets on thinking and look "empty" at 10–64 tokens.
 `tests/probe_models.py` prints the raw per-model results (OpenRouter + Ollama raw,
 OpenCode aliases through the app gateway) when you want the full picture.
 
