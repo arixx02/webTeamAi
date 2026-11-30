@@ -62,7 +62,9 @@ panel does this per section.
 models answer right now, then `backend/tests/configure_free.py` to apply the
 probe-verified chain (currently Nemotron Ultra 550B `:free` → super-vl → ernie →
 local Ollama `7b` → `1.5b`, `auto` mode). Re-run the probe when OpenRouter's daily
-free quota or OpenCode's free tier resets — limits rotate.
+free quota or OpenCode's free tier resets — limits rotate. `backend/tests/
+configure_worst.py` swaps in the weakest local chain (`1.5b` primary) when you want
+a deliberate low-quality comparison run; re-run `configure_free.py` to restore.
 
 ## Frontend env
 

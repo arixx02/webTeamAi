@@ -49,6 +49,16 @@ that answers *right now* — primary for every role, the rest as the chain
 models burn tiny budgets on thinking and look "empty" at 10–64 tokens.
 `tests/probe_models.py` prints the raw per-model results (OpenRouter + Ollama raw,
 OpenCode aliases through the app gateway) when you want the full picture.
+`tests/configure_worst.py` applies the deliberate *worst* setup (local 1.5b primary,
+lightning → 7b chain) for quality comparisons; re-run `configure_free.py` after to
+restore the best.
+
+**Best vs worst, same retro goal** (Nov 2026): best (Nemotron 3 Ultra) passed the
+anti-stub guard — 8.3KB `index.html` + 13KB `styles.css`, all sections, QA clean.
+Worst (qwen2.5-coder:1.5b) **failed**: a 0.2KB skeleton `index.html` with empty
+`<div>`s, `styles.css` never written, QA rubber-stamped the stub, and the run only
+stopped because the loop breaker fired — exactly the failure mode the guard exists
+to catch.
 
 Ollama is the unlimited local floor: `qwen2.5-coder:7b` is solid but CPU-slow
 (minutes per big write; cold model load can exceed 60s — probes use a 180s
@@ -114,6 +124,7 @@ backend/tests/       test_flow.py (mocked-LLM e2e), test_ws.py (WS bus),
                      test_models.py (model routing + per-member fallback overrides),
                      test_projects.py (project delete/open-folder), test_real.py (live LLM),
                      probe_models.py + configure_free.py (free model setup),
+                     configure_worst.py (deliberate worst-model setup for comparison),
                      _migrate_ws_names.py (one-time readable-folder rename),
                       _cleanup_orphan_workspaces.py (remove unreferenced hash folders),
                       _resume_run.py (reattach to a live run if the test client dies)
